@@ -159,8 +159,16 @@
         let auth = null;
         let currentUser = null;
         const appId = typeof __app_id !== 'undefined' ? __app_id : 'vk-meet-poll';
-        // Вставьте сюда конфиг вашего веб-приложения из Firebase Console (opros-vk-11-school)
-        const MANUAL_FIREBASE_CONFIG = null;
+        // Конфиг веб-приложения Firebase (opros-vk-11-school)
+        const MANUAL_FIREBASE_CONFIG = {
+            apiKey: "AIzaSyAu7Yw7ROEdm76HU3nZoklkO-fPv1a9BjU",
+            authDomain: "opros-vk-11-school.firebaseapp.com",
+            projectId: "opros-vk-11-school",
+            storageBucket: "opros-vk-11-school.firebasestorage.app",
+            messagingSenderId: "93772265391",
+            appId: "1:93772265391:web:111999fcc27e7f38f1615a",
+            measurementId: "G-LWB8NYB151"
+        };
         let memoryFallbackVotes = [];
         let memoryFallbackConfig = null;
 
