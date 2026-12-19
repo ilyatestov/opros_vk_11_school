@@ -116,17 +116,6 @@
                 <select id="saved-places-select" class="w-full px-3.5 py-2.5 rounded-xl border border-[#DCE3EC] text-sm bg-white">
                     <option value="">— Или выбрать из сохранённых мест —</option>
                 </select>
-
-                <div class="flex flex-wrap gap-2 pt-1">
-                    <a id="link-ymaps" href="https://yandex.ru/maps/" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg border border-[#DCE3EC] bg-[#EEF3F8] hover:bg-[#E2E9F2] text-xs font-medium inline-flex items-center gap-1">
-                        <span>Я.Карты</span>
-                        <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
-                    </a>
-                    <a id="link-2gis" href="https://2gis.ru/" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg border border-[#DCE3EC] bg-[#EEF3F8] hover:bg-[#E2E9F2] text-xs font-medium inline-flex items-center gap-1">
-                        <span>2ГИС</span>
-                        <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
-                    </a>
-                </div>
             </div>
 
             <button type="submit" class="w-full sm:w-auto px-6 py-3 rounded-xl bg-[#0077FF] hover:bg-[#0062D6] text-white text-sm font-semibold inline-flex items-center justify-center gap-2">
@@ -159,7 +148,6 @@
         const state = {
             dates: getDefaultDates(),
             places: [...DEFAULT_PLACES],
-            placeLinks: {},
             votes: []
         };
 
@@ -171,7 +159,7 @@
         let auth = null;
         let currentUser = null;
         const appId = typeof __app_id !== 'undefined' ? __app_id : 'vk-meet-poll';
-        // Вставьте сюда конфиг вашего проекта Firebase (из Console -> Project settings -> Your apps)
+        // Вставьте сюда конфиг вашего веб-приложения из Firebase Console (opros-vk-11-school)
         const MANUAL_FIREBASE_CONFIG = null;
         let memoryFallbackVotes = [];
         let memoryFallbackConfig = null;
@@ -192,13 +180,6 @@
             } catch (_) {
                 return fallbackUrl;
             }
-        }
-
-        function getMapLinks(placeName) {
-            const query = encodeURIComponent(placeName || 'Мурманск');
-            const ymaps = sanitizeHttpsUrl(state.placeLinks[placeName], `https://yandex.ru/maps/?text=${query}`);
-            const twogis = `https://2gis.ru/search/${query}`;
-            return { ymaps, twogis };
         }
 
         function showToast(message, isError = false) {
@@ -233,7 +214,6 @@
                     selectedCategory = cat;
                     customInput.classList.toggle('hidden', cat !== 'Свой вариант');
                     syncPlaceCategoryButtons();
-                    updateMapLinks();
                 });
                 container.appendChild(btn);
             });
@@ -287,9 +267,7 @@
             const customCat = document.getElementById('custom-category-input').value.trim();
             const catLabel = selectedCategory === 'Свой вариант' ? customCat : selectedCategory;
             const queryText = [placeInput.value.trim(), catLabel].filter(Boolean).join(' ');
-            const links = getMapLinks(queryText);
-            document.getElementById('link-ymaps').href = links.ymaps;
-            document.getElementById('link-2gis').href = links.twogis;
+            void queryText;
         }
 
         function getTopLabel(counts) {
@@ -302,7 +280,6 @@
         function renderAll() {
             renderDatesChips();
             renderPlacesSelectAndAdmin();
-            updateMapLinks();
 
             const votes = state.votes || [];
             const uniqueIds = new Set(votes.map(v => (v.vkId || '').trim().toLowerCase()).filter(Boolean));
@@ -330,7 +307,6 @@
 
             list.innerHTML = '';
             votes.forEach((v, idx) => {
-                const links = getMapLinks(v.place);
                 const card = document.createElement('div');
                 card.className = 'border border-[#DCE3EC] rounded-xl p-3.5 space-y-2 text-[#14171A]';
                 card.innerHTML = `
@@ -342,10 +318,6 @@
                         Даты: ${(v.dates || []).map(escapeHtml).join(', ')} · Время: ${escapeHtml(v.time)}<br>
                         Формат: ${escapeHtml(v.category)} · Место: ${escapeHtml(v.place)}
                         ${v.comment ? `<br>Комментарий: ${escapeHtml(v.comment)}` : ''}
-                    </div>
-                    <div class="flex flex-wrap gap-2">
-                        <a href="${links.ymaps}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-lg border border-[#DCE3EC] text-xs hover:bg-[#F4F6F9]">Я.Карты</a>
-                        <a href="${links.twogis}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-lg border border-[#DCE3EC] text-xs hover:bg-[#F4F6F9]">2ГИС</a>
                     </div>
                 `;
                 list.appendChild(card);
@@ -409,7 +381,6 @@
             if (memoryFallbackConfig) {
                 state.dates = memoryFallbackConfig.dates || state.dates;
                 state.places = memoryFallbackConfig.places || state.places;
-                state.placeLinks = memoryFallbackConfig.placeLinks || state.placeLinks;
             }
             state.votes = [...memoryFallbackVotes];
             renderAll();
@@ -419,7 +390,6 @@
             const payload = {
                 dates: state.dates,
                 places: state.places,
-                placeLinks: state.placeLinks,
                 updatedAt: Date.now()
             };
             memoryFallbackConfig = payload;
@@ -488,16 +458,12 @@
             document.getElementById('saved-places-select').addEventListener('change', e => {
                 if (e.target.value) {
                     document.getElementById('input-place').value = e.target.value;
-                    updateMapLinks();
                 }
             });
-
-            document.getElementById('custom-category-input').addEventListener('input', updateMapLinks);
 
             const placeInput = document.getElementById('input-place');
             const suggestionsBox = document.getElementById('address-suggestions');
             placeInput.addEventListener('input', () => {
-                updateMapLinks();
                 const q = placeInput.value.trim();
                 clearTimeout(autocompleteTimer);
                 if (q.length < 3) {
@@ -519,11 +485,7 @@
                             row.textContent = item.display_name;
                             row.addEventListener('click', () => {
                                 placeInput.value = item.display_name;
-                                if (item.lat && item.lon) {
-                                    state.placeLinks[item.display_name] = `https://yandex.ru/maps/?ll=${item.lon}%2C${item.lat}&z=16`;
-                                }
                                 suggestionsBox.classList.add('hidden');
-                                updateMapLinks();
                             });
                             suggestionsBox.appendChild(row);
                         });
@@ -570,7 +532,7 @@
 
             try {
                 let firebaseConfig = null;
-                if (MANUAL_FIREBASE_CONFIG && MANUAL_FIREBASE_CONFIG.apiKey && MANUAL_FIREBASE_CONFIG.projectId) {
+                if (MANUAL_FIREBASE_CONFIG && typeof MANUAL_FIREBASE_CONFIG === 'object') {
                     firebaseConfig = MANUAL_FIREBASE_CONFIG;
                 } else if (typeof __firebase_config !== 'undefined') {
                     firebaseConfig = JSON.parse(__firebase_config);
@@ -610,7 +572,6 @@
                         memoryFallbackConfig = data;
                         if (Array.isArray(data.dates) && data.dates.length) state.dates = data.dates;
                         if (Array.isArray(data.places) && data.places.length) state.places = data.places;
-                        if (data.placeLinks && typeof data.placeLinks === 'object') state.placeLinks = data.placeLinks;
                         renderAll();
                     }
                 });
