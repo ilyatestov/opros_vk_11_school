@@ -24,6 +24,10 @@
             <div>
                 <h1 class="text-xl sm:text-2xl font-bold">Опрос для встречи</h1>
                 <p class="text-sm text-[#657786] mt-1">Выберите 2–3 удобные даты, формат и место. Повторный голос по VK ID обновляет старый.</p>
+                <div id="sync-status" class="inline-flex items-center gap-1.5 mt-2 px-2.5 py-1 rounded-full text-xs font-medium bg-[#EEF3F8] text-[#657786]">
+                    <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+                    <span>Подключение к общей базе...</span>
+                </div>
             </div>
             <div class="flex flex-wrap gap-2">
                 <button id="toggle-admin-btn" type="button" class="px-3.5 py-2 rounded-xl border border-[#DCE3EC] bg-white hover:bg-[#F4F6F9] text-sm font-medium inline-flex items-center gap-1.5">
@@ -190,6 +194,23 @@
             }
         }
 
+        function setSyncStatus(stateName, text) {
+            const el = document.getElementById('sync-status');
+            if (!el) return;
+            const dotColor = stateName === 'ok'
+                ? 'bg-emerald-500'
+                : stateName === 'error'
+                    ? 'bg-red-500'
+                    : 'bg-amber-400';
+            const boxStyle = stateName === 'ok'
+                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                : stateName === 'error'
+                    ? 'bg-red-50 text-red-700 border border-red-200'
+                    : 'bg-[#EEF3F8] text-[#657786]';
+            el.className = `inline-flex items-center gap-1.5 mt-2 px-2.5 py-1 rounded-full text-xs font-medium ${boxStyle}`;
+            el.innerHTML = `<span class="w-2 h-2 rounded-full ${dotColor}"></span><span>${escapeHtml(text)}</span>`;
+        }
+
         function showToast(message, isError = false) {
             const toast = document.getElementById('toast');
             const msg = document.getElementById('toast-message');
@@ -268,14 +289,6 @@
                 chip.textContent = place;
                 adminList.appendChild(chip);
             });
-        }
-
-        function updateMapLinks() {
-            const placeInput = document.getElementById('input-place');
-            const customCat = document.getElementById('custom-category-input').value.trim();
-            const catLabel = selectedCategory === 'Свой вариант' ? customCat : selectedCategory;
-            const queryText = [placeInput.value.trim(), catLabel].filter(Boolean).join(' ');
-            void queryText;
         }
 
         function getTopLabel(counts) {
@@ -370,17 +383,25 @@
                     document.body.classList.add('p-2');
                 }
 
-                if (window.vkBridge && typeof window.vkBridge.send === 'function') {
-                    await window.vkBridge.send('VKWebAppInit');
-                    const info = await window.vkBridge.send('VKWebAppGetUserInfo').catch(() => null);
-                    if (info && info.id) {
-                        const vkInput = document.getElementById('input-vk-id');
-                        const nameInput = document.getElementById('input-name');
-                        if (vkInput && !vkInput.value) vkInput.value = `id${info.id}`;
-                        if (nameInput && !nameInput.value && info.first_name) {
-                            nameInput.value = `${info.first_name} ${info.last_name || ''}`.trim();
-                        }
-                    }
+                // Не ждём ответа VK Bridge вне VK (например, на Google Sites или GitHub Pages)
+                const isInsideVk = params.has('vk_app_id') || params.has('vk_platform') || params.has('vk_user_id');
+                if (isInsideVk && window.vkBridge && typeof window.vkBridge.send === 'function') {
+                    const timeout = new Promise(resolve => setTimeout(resolve, 1200));
+                    await Promise.race([
+                        (async () => {
+                            await window.vkBridge.send('VKWebAppInit');
+                            const info = await window.vkBridge.send('VKWebAppGetUserInfo').catch(() => null);
+                            if (info && info.id) {
+                                const vkInput = document.getElementById('input-vk-id');
+                                const nameInput = document.getElementById('input-name');
+                                if (vkInput && !vkInput.value) vkInput.value = `id${info.id}`;
+                                if (nameInput && !nameInput.value && info.first_name) {
+                                    nameInput.value = `${info.first_name} ${info.last_name || ''}`.trim();
+                                }
+                            }
+                        })(),
+                        timeout
+                    ]);
                 }
             } catch (_) {}
         }
@@ -536,7 +557,15 @@
             syncPlaceCategoryButtons();
             renderAll();
             lucide.createIcons();
-            await initVkBridgeSafe();
+
+            // Запускаем VK Bridge параллельно, чтобы он не блокировал подключение к базе
+            initVkBridgeSafe();
+
+            const connectTimer = setTimeout(() => {
+                if (!currentUser) {
+                    setSyncStatus('error', 'Долгое подключение к базе (проверь F12 → Console)');
+                }
+            }, 8000);
 
             try {
                 let firebaseConfig = null;
@@ -547,6 +576,8 @@
                 }
 
                 if (!firebaseConfig) {
+                    clearTimeout(connectTimer);
+                    setSyncStatus('error', 'Локальный режим (нет конфига Firebase)');
                     showToast('Общая база не подключена — голоса работают в рамках текущей сессии', true);
                     return;
                 }
@@ -564,7 +595,13 @@
                     await signInAnonymously(auth);
                 }
                 currentUser = auth.currentUser;
-                if (!currentUser) return;
+                clearTimeout(connectTimer);
+                if (!currentUser) {
+                    setSyncStatus('error', 'Не удалось войти в базу');
+                    return;
+                }
+
+                setSyncStatus('ok', 'Общая база подключена');
 
                 onSnapshot(collection(db, 'artifacts', appId, 'public', 'data', 'pollVotes'), snap => {
                     const loaded = [];
@@ -572,6 +609,9 @@
                     memoryFallbackVotes = loaded;
                     state.votes = loaded;
                     renderAll();
+                }, err => {
+                    console.error('Ошибка чтения голосов:', err);
+                    setSyncStatus('error', 'Нет доступа к голосам (проверь правила Firestore)');
                 });
 
                 onSnapshot(doc(db, 'artifacts', appId, 'public', 'data', 'pollConfig', 'main'), snap => {
@@ -584,7 +624,11 @@
                     }
                 });
             } catch (err) {
+                clearTimeout(connectTimer);
                 console.error('Ошибка инициализации облачного хранилища:', err);
+                const code = err && err.code ? ` (${err.code})` : '';
+                setSyncStatus('error', `Ошибка подключения к базе${code}`);
+                showToast(`Не удалось подключить общую базу${code}`, true);
             }
         }
 
