@@ -171,6 +171,8 @@
         let auth = null;
         let currentUser = null;
         const appId = typeof __app_id !== 'undefined' ? __app_id : 'vk-meet-poll';
+        // Вставьте сюда конфиг вашего проекта Firebase (из Console -> Project settings -> Your apps)
+        const MANUAL_FIREBASE_CONFIG = null;
         let memoryFallbackVotes = [];
         let memoryFallbackConfig = null;
 
@@ -567,11 +569,17 @@
             await initVkBridgeSafe();
 
             try {
-                if (typeof __firebase_config === 'undefined') {
+                let firebaseConfig = null;
+                if (MANUAL_FIREBASE_CONFIG && MANUAL_FIREBASE_CONFIG.apiKey && MANUAL_FIREBASE_CONFIG.projectId) {
+                    firebaseConfig = MANUAL_FIREBASE_CONFIG;
+                } else if (typeof __firebase_config !== 'undefined') {
+                    firebaseConfig = JSON.parse(__firebase_config);
+                }
+
+                if (!firebaseConfig) {
                     showToast('Общая база не подключена — голоса работают в рамках текущей сессии', true);
                     return;
                 }
-                const firebaseConfig = JSON.parse(__firebase_config);
                 const { initializeApp } = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js');
                 const { getAuth, signInAnonymously, signInWithCustomToken } = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js');
                 const { getFirestore, collection, doc, onSnapshot } = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
