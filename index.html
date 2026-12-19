@@ -26,10 +26,6 @@
                 <p class="text-sm text-[#657786] mt-1">Выберите 2–3 удобные даты, формат и место. Повторный голос по VK ID обновляет старый.</p>
             </div>
             <div class="flex flex-wrap gap-2">
-                <button id="copy-link-btn" type="button" class="px-3.5 py-2 rounded-xl border border-[#DCE3EC] bg-[#EEF3F8] hover:bg-[#E2E9F2] text-sm font-medium inline-flex items-center gap-1.5">
-                    <i data-lucide="link" class="w-4 h-4"></i>
-                    <span>Скопировать ссылку</span>
-                </button>
                 <button id="toggle-admin-btn" type="button" class="px-3.5 py-2 rounded-xl border border-[#DCE3EC] bg-white hover:bg-[#F4F6F9] text-sm font-medium inline-flex items-center gap-1.5">
                     <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>
                     <span>Настройки</span>
@@ -170,7 +166,7 @@
         let selectedDates = new Set();
         let selectedCategory = 'Кафе';
         let autocompleteTimer = null;
-
+        let vkPlatformMode = 'desktop_iframe';
         let db = null;
         let auth = null;
         let currentUser = null;
@@ -374,6 +370,24 @@
 
         async function initVkBridgeSafe() {
             try {
+                const params = new URLSearchParams(window.location.search);
+                const platformParam = (params.get('vk_platform') || '').toLowerCase();
+                if (platformParam.includes('android') || platformParam.includes('iphone') || platformParam.includes('mobile_webview')) {
+                    vkPlatformMode = 'mobile_webview';
+                } else if (platformParam.includes('mweb') || platformParam.includes('mobile_web')) {
+                    vkPlatformMode = 'mobile_iframe';
+                } else if (window.matchMedia('(max-width: 640px)').matches) {
+                    vkPlatformMode = 'mobile_iframe';
+                } else {
+                    vkPlatformMode = 'desktop_iframe';
+                }
+
+                document.body.dataset.vkPlatform = vkPlatformMode;
+                if (vkPlatformMode === 'mobile_webview') {
+                    document.body.classList.remove('p-3', 'sm:p-6');
+                    document.body.classList.add('p-2');
+                }
+
                 if (window.vkBridge && typeof window.vkBridge.send === 'function') {
                     await window.vkBridge.send('VKWebAppInit');
                     const info = await window.vkBridge.send('VKWebAppGetUserInfo').catch(() => null);
@@ -542,22 +556,6 @@
                     name, vkId, dates: Array.from(selectedDates), time, category, place, comment, updatedAt: Date.now()
                 });
                 showToast(status === 'updated' ? 'Ваш голос обновлён!' : 'Голос сохранён!');
-            });
-
-            document.getElementById('copy-link-btn').addEventListener('click', async () => {
-                const url = sanitizeHttpsUrl(window.location.href, 'https://sites.google.com/view/opros-vk-11school/full-page-embed');
-                try {
-                    await navigator.clipboard.writeText(url);
-                    showToast('Ссылка скопирована');
-                } catch (_) {
-                    const ta = document.createElement('textarea');
-                    ta.value = url;
-                    document.body.appendChild(ta);
-                    ta.select();
-                    document.execCommand('copy');
-                    document.body.removeChild(ta);
-                    showToast('Ссылка скопирована');
-                }
             });
         }
 
